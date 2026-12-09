@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # claude code SessionStart hook from the bootstrapper skill. its stdout reaches the session as context: a warning
-# when a CLAUDE.md hides AGENTS.md, then the open tasks in .agents/tasks with stale, bad-status and over-cap flags.
+# when a CLAUDE.md hides AGENTS.md, then the work not yet closed with stale and bad-status flags. layout v2 (has
+# .agents/STATE.md) lists the open tasks in .agents/tasks with an over-cap flag; layout v3 lists the open and blocked
+# tickets in .agents/maps/<effort>/tickets/.
 set -u
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 
@@ -14,8 +16,47 @@ if [ -f AGENTS.md ]; then
     done
 fi
 
-[ -d .agents/tasks ] || exit 0
 cutoff=$(date -d "-$STALE_DAYS days" +%F)
+
+# date of the last commit to a file, or of its last edit when it has uncommitted changes
+touched() {
+    if [ -n "$(git status --porcelain -- "$1" 2>/dev/null)" ]; then
+        date -r "$1" +%F
+    else
+        git log -1 --format=%cs -- "$1" 2>/dev/null
+    fi
+}
+
+if [ ! -f .agents/STATE.md ]; then
+    [ -d .agents/maps ] || exit 0
+    declare -A n=([open]=0 [blocked]=0)
+    stale=0 bad=0 rows=""
+    for f in .agents/maps/*/tickets/*.md; do
+        [ -e "$f" ] || continue
+        status=$(sed -n 's/^Status: *//p' "$f" | head -n 1)
+        flag=""
+        case $status in
+            closed | dropped) continue ;;
+            open | blocked) n[$status]=$((n[$status] + 1)) ;;
+            *) flag="BAD STATUS '$status'"; bad=$((bad + 1)) ;;
+        esac
+        last=$(touched "$f")
+        if [ -n "$last" ] && [[ $last < $cutoff ]]; then
+            flag="${flag:+$flag, }STALE"; stale=$((stale + 1))
+        fi
+        effort=${f#.agents/maps/}
+        title=$(sed -n '1s/^# *//p' "$f")
+        rows+="  ${last:-new}  ${status:-none}  ${effort%%/*}/$title${flag:+  [$flag]}"$'\n'
+    done
+    [ -z "$rows" ] && exit 0
+    echo ".agents: ${n[open]} open, ${n[blocked]} blocked tickets"
+    printf '%s' "$rows"
+    [ "$stale" -gt 0 ] && echo "STALE: no commit or edit to the ticket in $STALE_DAYS days. ask the user to close or keep each one."
+    [ "$bad" -gt 0 ] && echo "BAD STATUS: use open, blocked, closed or dropped."
+    exit 0
+fi
+
+[ -d .agents/tasks ] || exit 0
 closed='^(done|dropped|superseded-by [^ :]+): .+'
 open=0 stale=0 bad=0 rows=""
 for f in .agents/tasks/*.md; do
@@ -31,10 +72,7 @@ for f in .agents/tasks/*.md; do
     fi
     open=$((open + 1))
     # task files stay uncommitted until their work is done, so one with uncommitted edits counts from its last edit
-    last=$(git log -1 --format=%cs -- "$f" 2>/dev/null)
-    if [ -n "$(git status --porcelain -- "$f" 2>/dev/null)" ]; then
-        last=$(date -r "$f" +%F)
-    fi
+    last=$(touched "$f")
     if [ -n "$last" ] && [[ $last < $cutoff ]]; then
         flag="${flag:+$flag, }STALE"; stale=$((stale + 1))
     fi

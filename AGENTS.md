@@ -16,7 +16,7 @@ Python drives the compiled executables as subprocesses. Key areas:
 - **Build**: meson-python compiles the Fortran and builds the giza submodule on first build (`tools/build_giza.py`)
 - **Python API**: `kippy.view`/`kippy.dump` launchers + `convview`/`convdump` console scripts (`src/kippy/_cli.py`)
 
-Current state: @.agents/STATE.md
+Index: @.agents/INDEX.md
 
 ## Conventions
 
@@ -42,45 +42,43 @@ unpatched. Do not remove that injection without an equivalent rpath fix.
 On macOS the library is `libgiza.2.dylib`; `tools/build_giza.py` resets its
 install name to `@rpath/...` so the `@loader_path` rpath resolves it.
 
+### Using kippy from another project
+
+Editable install into another project's venv: add meson-python, meson and ninja to that venv, then run
+`uv pip install --python .venv/bin/python --no-build-isolation --force-reinstall -e ~/projects/kippy`.
+Without `--no-build-isolation` every import fails: the import hook points at a deleted temp ninja.
+
 Docs: `mise run docs:serve` previews the zensical site, `mise run docs:build` builds it into `site/`.
 
 ## Agent context
 
-`.agents/` belongs to the agent. The rest of the repo belongs to the user.
+`.agents/` belongs to the agent. The rest of the repo belongs to the user. `.agents/INDEX.md` loads every session and links the rest. Each kind of file has a skill that holds its format and rules.
 
-- `.agents/STATE.md` loads every session. Rewrite it in place, never append. Cap: 80 lines and 8 KB.
-- `.agents/tasks/<id>.md`, one file per task. Open only the one you work on. A new id is one more than the highest number, like 30. `K##` ids are inherited from keppy and keep their names.
-- `.agents/tasks/backlog.md` holds ideas that are not tasks yet. It never loads.
-- `.agents/notes/` holds findings that outlive a task.
+- `.agents/maps/<effort>.md`: one map per effort (wayfinder skill).
+- `.agents/maps/<effort>/tickets/NN-<slug>.md`: one ticket per unit of work, numbered from 01 within its effort (ticket skill).
+- `.agents/specs/<slug>.md`: specs that tickets point to (to-spec skill).
+- `.agents/records/NNNN-<slug>.md`: decision and finding records, one line each in `.agents/records/INDEX.md` (records skill).
+- `.agents/GLOSSARY.md`: the project's domain language (glossary skill).
+- `.agents/notes/`: other notes that outlive a ticket.
+- `.scratch/<effort>/`: throwaway scripts and outputs, gitignored. Code worth keeping moves into the repo through a ticket.
 
-### Tasks
+### Tickets
 
-- The `status:` line is `open`, `done: <reason>`, `dropped: <reason>` or `superseded-by <id>: <reason>`.
-- At most 5 open tasks. Before opening another, close, supersede or move one to the backlog with the user.
-- The session-start hook flags tasks with no commit or edit to their file in 14 days. Ask the user to close or keep each one.
-- Record a user decision in its task file when it is made, with the date. Do not commit for that alone.
+- The `Status:` line is `open`, `blocked`, `closed` or `dropped` (out of scope). Why a ticket closed or was dropped goes in its Log.
+- The session-start hook prints the open and blocked tickets and flags those with no commit or edit in 14 days. Ask the user to close or keep each one.
+- A choice nobody made blocks the ticket. Return it to the user.
+- Record a user decision in its ticket when it is made, with the date.
+- At the end of a ticket or session, follow the ticket skill's wrap-up.
 
-### Wrap-up, at the end of a task or session
+### Commits
 
-1. Append one entry of at most 5 lines to the task's Log: what changed (commit hashes), what was verified (command and result), what is open.
-2. Rewrite STATE.md. Mark every open task keep, close or supersede.
-3. Leave STATE.md and task files uncommitted until the work they record is complete, then put them in that work's commit. Agent management with no code change (triage, closing tasks, notes) gets a `chore(agents)` commit once it is complete.
+Tickets, maps, specs and records go in the commit of the work they record. Work in progress is committed as `wip:` (wrapwip skill). Agent management with no code change gets a `chore(agents)` commit.
 
 ### Code comments
 
-Comments must read without `.agents/`. Cite papers, equations or user-facing docs, never task ids, STATE.md or task files. Put the task id in the commit message body. The pre-commit hook rejects task ids (`task 29`, `K33`) and agent paths in added comments: fix the comment and commit again. Never commit with `--no-verify`.
+Comments must read without `.agents/`. Cite papers, equations or user-facing docs, never ticket numbers or agent files. Put the ticket (`<effort>/NN`) in the commit message body. The pre-commit hook rejects task ids and agent paths in added comments: fix the comment and commit again. Never commit with `--no-verify`.
 
 ## Errors
 
 - Code, logic or type errors: fix them and continue.
-- Environment, access or network errors you cannot fix in one attempt: stop, report the blocker to the user and note it in the task file.
-
-## Standing decisions
-
-- 2026-08-11: Python drives the compiled `convview`/`convdump` executables as subprocesses, no FFI.
-- 2026-08-11: meson-python + ninja build; giza is a git submodule compiled on first build.
-- 2026-08-12: the reader is picked from the path (`.cnv`, `.kipp`, `seq.`/`.seq`, a MESA profiles dir).
-- 2026-10-06: LGPL-3.0-or-later, full FSF notice on every source file, copyright "the kippy authors (see AUTHORS)".
-- 2026-10-06: docs are zensical with a hand-written `api.md`, deployed to GH Pages at kippy.rileythai.com.
-- 2026-10-14: macOS wheels target 15.0; the interactive window on macOS is XQuartz `/xw`.
-- 2026-10-30: the giza submodule tracks upstream `danieljprice/giza` main over https, now that the fork's fixes are merged (giza PR #134).
+- Environment, access or network errors you cannot fix in one attempt: stop, report the blocker to the user and note it in the ticket.

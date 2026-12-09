@@ -25,3 +25,6 @@ convdump
 seq.*
 site/
 docs/fortran/
+
+# claude code
+.claude/worktrees/

@@ -1,0 +1,29 @@
+# Records
+
+- [0001](0001-subprocess-launchers.md) decision, Riley: Python drives the compiled viewer as subprocesses, no FFI
+- [0002](0002-meson-build-giza-submodule.md) decision, Riley: meson-python build with giza as a submodule compiled on first build
+- [0003](0003-reader-picked-from-path.md) decision, Riley: The reader is picked from the input path
+- [0004](0004-lgpl-licence.md) decision, Riley: LGPL-3.0-or-later with the full FSF notice on every source file
+- [0005](0005-zensical-docs.md) decision, Riley: zensical docs with a hand-written API page, on GH Pages
+- [0006](0006-macos-xquartz.md) decision, Riley: macOS wheels target 15.0 and use the XQuartz /xw window
+- [0007](0007-giza-window-close.md) finding, agent: giza 1.5 never sees the window close; giza 2.0.2 does
+- [0008](0008-giza-2-soname.md) finding, agent: giza 2.0.2 installs as libgiza.so.2, so kippy stages libgiza under its soname
+- [0009](0009-giza-libtool-macos-target.md) finding, agent: giza's libtool skips -undefined suppress when MACOSX_DEPLOYMENT_TARGET is 11 or later
+- [0010](0010-giza-underscore-subscript.md) finding, agent: giza reads '_' as a subscript with no escape
+- [0011](0011-giza-odot-solar-symbol.md) finding, agent: The solar symbol uses giza's \odot marker, not U+2609
+- [0012](0012-giza-fortran-round-box.md) finding, agent: giza's Fortran round and box bindings are unusable, so kipp binds the C functions
+- [0013](0013-giza-pdf-hatching.md) finding, agent: PDF hatching is bolder than on screen because giza fixes hatch spacing in device units
+- [0014](0014-clipboard-dev-null.md) finding, agent: The forked clipboard owner needs stdout and stderr on /dev/null
+- [0015](0015-cmap-sampling-error.md) finding, agent: Colour maps sampled at 33 points stay within 6.04/255 of matplotlib
+- [0016](0016-time-offset-matches-matplotlib.md) finding, agent: The time-axis offset matches matplotlib 3.10.8 on 52 of 52 spans
+- [0017](0017-time-offset-straddle.md) finding, agent: A view spanning exactly 1 kyr sits on the offset straddle boundary
+- [0018](0018-png-deterministic-pdf-not.md) finding, agent: Rendered PNGs are byte-stable between runs; PDFs only after rasterising
+- [0019](0019-both-scales-binning-cost.md) finding, agent: Binning both colour scales at load costs 12-18% on a 900 MB .kipp
+- [0020](0020-grid-overlay-cost.md) finding, agent: The resolution grid takes a full view from 0.06 s to 0.23 s on an 8475-model run
+- [0021](0021-colour-field-entries.md) finding, agent: A colour field compresses to about 27 entries per model on a real profile.kipp
+- [0022](0022-cnv-reduced-grid.md) finding, agent: KEPLER .cnv files store only some zones
+- [0023](0023-gain-loss-colorbar-halves.md) finding, agent: The GAIN and LOSS colorbar halves are each shaded by their own deepest level
+- [0024](0024-seq-epsnuc-approximate.md) finding, agent: The seq epsnuc layer is derived from dL/dm, not a pure nuclear rate
+- [0025](0025-cnv-10600-unvalidated.md) finding, agent: The 10600 .cnv layout is documented from the reader only
+- [0026](0026-wheels-cp-tagged.md) finding, agent: Wheels are cp-tagged because meson-python counts platlib files as extensions
+- [0027](0027-docs-demo-media.md) finding, agent: The docs demo media come from named blueloops runs
