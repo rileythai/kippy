@@ -6,6 +6,7 @@ Loads every session. Links where this project's agent context lives. Open a file
 
 - [fortran-refactor](maps/fortran-refactor.md): kipp.f90 and mesaload.f90 split into documented modules, golden output unchanged, with Fortran unit tests
 - [maintenance](maps/maintenance.md): the bugs, perf items, platform checks and docs fixes carried over from v2 fixed, checked or ruled out
+- [kippy-mpl](maps/kippy-mpl.md): a spec for the kippy[mpl] extra that embeds kippy renders in matplotlib figures
 - [packaging](maps/packaging.md): reached; pip-installable with Linux and macOS wheels on PyPI
 - [readers](maps/readers.md): reached; .cnv, MESA profile dirs, .kipp streams and MONASH seq files read and documented
 - [viewer](maps/viewer.md): reached; the interactive Fortran/giza Kippenhahn viewer
