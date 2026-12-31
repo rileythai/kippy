@@ -32,7 +32,7 @@ module kipp
    use cmaps, only: CMAP_NAMES, NCMAPS
    use kipp_state, only: kstate_t, st, nmodels
    use coords, only: build_axes, kipp_autoscale, set_time_unit, yscale
-   use layers, only: cache_invalidate
+   use layers, only: cache_invalidate, layer_of_cfield, field_of_cfield
    use axes, only: is_reversed
    use draw, only: kipp_choose_device, kipp_render, kipp_save, kipp_close
    use cursor, only: kipp_interact, kipp_wait_input, kipp_action, kipp_window_center, clear_views
@@ -181,9 +181,10 @@ contains
       !!
       !! 1 to 3 are fixed `convtype`, `epsnuc`, `neu`; loaded input's column fields follow, each w/
       !! scale and value range over run. Range is blank for a column not read yet; one w/ no stated
-      !! scale is read here to find it.
+      !! scale is read here to find it, and shows `?` if it cannot be read.
       integer(int32) :: k
       character(len=8) :: scale
+      logical :: ok
       print '(a)', 'color selectors (color <name|number>):'
       print '(a)', '   1  convtype   (no colour field, convection hatch only)'
       print '(a)', '   2  epsnuc     nuclear energy layer (log erg/g/s)'
@@ -194,8 +195,9 @@ contains
       end if
       print '(a)', '  column fields (min .. max across the run, color -<number> for the other scale):'
       do k = 1, nfields
-         if (.not. field_scale_known(k)) call load_field(k)
+         if (.not. field_scale_known(k)) call load_field(k, ok)
          scale = merge('log ', 'lin ', field_log(k))
+         if (.not. field_scale_known(k)) scale = '?'
          if (field_read(k)) then
             print '(i4,2x,a16,a,a,es11.3,a,es11.3)', k + 3, field_names(k), &
                '  ', trim(scale), field_vmin(k), ' .. ', field_vmax(k)
@@ -216,8 +218,9 @@ contains
       logical, intent(out) :: ok
          !! False if selection refused.
       character(len=8), parameter :: FIXED(3) = [character(len=8) :: 'convtype', 'epsnuc', 'neu']
-      integer(int32) :: k
-      logical :: flip
+      integer(int32) :: k, f
+      logical :: flip, wasflip
+      character(len=len(st%cfield)) :: was
       flip = .false.
       k = list_index(arg)
       if (k == 0 .and. arg(1:1) == '-') then
@@ -229,18 +232,11 @@ contains
          print *, 'no color entry ', arg, '   (type color for the list)'
          return
       end if
-      if (flip) then
-         if (k <= 3) then
-            print *, 'no lin/log switch for the fixed selectors 1-3'
-            return
-         end if
-         call load_field(k - 3)
-         if (.not. field_log(k - 3) .and. field_vpos(k - 3) > field_vmax(k - 3)) then
-            print *, 'no log scale for ', trim(field_names(k - 3)), ': no positive values'
-            return
-         end if
+      if (flip .and. k <= 3) then
+         print *, 'no lin/log switch for the fixed selectors 1-3'
+         return
       end if
-      ok = .true.
+      was = st%cfield; wasflip = st%cflip
       st%cflip = flip
       if (k == 0) then
          st%cfield = arg
@@ -248,6 +244,19 @@ contains
          st%cfield = FIXED(k)
       else
          st%cfield = field_names(k - 3)
+      end if
+      ok = .true.
+      f = 0
+      if (layer_of_cfield() < 0) f = field_of_cfield()
+      if (f > 0) then
+         call load_field(f, ok)
+         if (ok .and. flip .and. .not. field_log(f) .and. field_vpos(f) > field_vmax(f)) then
+            print *, 'no log scale for ', trim(field_names(f)), ': no positive values'
+            ok = .false.
+         end if
+      end if
+      if (.not. ok) then
+         st%cfield = was; st%cflip = wasflip
       end if
    end subroutine kipp_set_cfield
 

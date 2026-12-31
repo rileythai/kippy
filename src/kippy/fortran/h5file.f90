@@ -20,8 +20,9 @@
 module h5file
    !! Read-only access to columns of an HDF5 file.
    !!
-   !! A column is a 1-d dataset of integers or floats, of any precision, read as float64. Any
-   !! failure stops the program w/ an error naming file or column. HDF5 calls are in h5file.c.
+   !! A column is a 1-d dataset of integers or floats, of any precision, read as float64. A failure
+   !! stops the program w/ an error naming file or column, or prints it if caller passes `ok`. HDF5
+   !! calls are in h5file.c.
 
    use typedef, only: int32, int64, real64
    use iso_c_binding, only: c_char, c_int, c_int64_t, c_size_t, c_double, c_null_char
@@ -115,14 +116,35 @@ module h5file
 
 contains
 
-   integer(int64) function h5_open(path) result(file)
+   subroutine fail(msg, ok)
+      !! Print message and set `ok` false, or stop program if caller passed no `ok`.
+      ! Arguments
+      character(len=*), intent(in) :: msg
+         !! What failed.
+      logical, intent(out), optional :: ok
+         !! Set false.
+      if (.not. present(ok)) error stop '[h5file] '//msg
+      print '(a)', ' [h5file] '//msg
+      ok = .false.
+   end subroutine fail
+
+   integer(int64) function h5_open(path, ok) result(file)
       !! Open HDF5 file read-only and return its id.
       ! Arguments
       character(len=*), intent(in) :: path
          !! Path of file.
+      logical, intent(out), optional :: ok
+         !! Whether file opened.
+      logical :: exists
+      if (present(ok)) ok = .true.
       file = c_open(trim(path)//c_null_char)
-      if (file < 0) &
-         error stop '[h5file] cannot open '//trim(path)//': not an HDF5 file, or still open in a running code'
+      if (file >= 0) return
+      inquire (file=trim(path), exist=exists)
+      if (exists) then
+         call fail('cannot open '//trim(path)//': not an HDF5 file, or still open in a running code', ok)
+      else
+         call fail('no file '//trim(path), ok)
+      end if
    end function h5_open
 
    subroutine h5_columns(file, group, names)
@@ -166,7 +188,7 @@ contains
       rows = c_rows(file, trim(path)//c_null_char)
    end function h5_rows
 
-   subroutine h5_read(file, path, first, v)
+   subroutine h5_read(file, path, first, v, ok)
       !! Read `size(v)` rows of a column.
       ! Arguments
       integer(int64), intent(in) :: file
@@ -177,10 +199,13 @@ contains
          !! First row, from 0.
       real(real64), contiguous, intent(out) :: v(:)
          !! Value of each row.
+      logical, intent(out), optional :: ok
+         !! Whether every row was read.
       character(len=64) :: span
+      if (present(ok)) ok = .true.
       if (c_read(file, trim(path)//c_null_char, first, size(v, kind=int64), v) == 0) return
       write (span, '(i0,a,i0)') first, ' to ', first + size(v, kind=int64) - 1
-      error stop '[h5file] cannot read rows '//trim(span)//' of '//trim(path)//': column too short or damaged'
+      call fail('cannot read rows '//trim(span)//' of '//trim(path)//': column too short or damaged', ok)
    end subroutine h5_read
 
    function h5_text(file, path, attr) result(text)

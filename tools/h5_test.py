@@ -25,8 +25,10 @@ runs convdump and convview on small files made with h5py:
 """
 
 import os
+import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import h5py
@@ -80,6 +82,13 @@ def run(name, path, commands=()):
     return proc.returncode, proc.stdout
 
 
+def dumped(path):
+    """convdump's values that the reader sets; it also prints .cnv-only ones that no .h5 fills"""
+    code, out = run("convdump", path)
+    assert code == 0, out
+    return re.findall(r"(nmodels|ncyc|nconv|ncoord|xmcoord\.sum)[= ]\s*(\S+)", out)
+
+
 def field_line(output, name):
     """last line of a field list that names the column"""
     return [line.split() for line in output.splitlines() if name in line.split()[1:2]][-1][2:]
@@ -125,8 +134,7 @@ def test_last_copy_of_a_model_wins():
           T_K=(np.r_[new, new[::-1], new], {}))
     dumps, pngs = [], []
     for name in ("restarted", "clean"):
-        _, out = run("convdump", f"{name}.h5")
-        dumps.append(out[out.index("nmodels"):])
+        dumps.append(dumped(f"{name}.h5"))
         write_ramp_masses(f"{name}.h5")
         run("convview", f"{name}.h5", ["color T_K", f"save {name}.png"])
         pngs.append(Path(f"{name}.png").read_bytes())
@@ -136,20 +144,49 @@ def test_last_copy_of_a_model_wins():
 
 def test_rows_past_the_last_model_are_ignored():
     write("a.h5")
-    _, whole = run("convdump", "a.h5")
+    whole = dumped("a.h5")
     with h5py.File("a.h5", "a") as h5:
         for name in ("m_g", "r_cm", "mixing_type", "eps_nuc"):
             data = np.r_[h5[name][:], np.full(5, 9)]
             del h5[name]
             h5[name] = data
-    _, out = run("convdump", "a.h5")
-    assert out == whole, out
+    assert dumped("a.h5") == whole
+
+
+def test_unreadable_colour_column_keeps_the_session():
+    write("a.h5", T_K=(np.ones(NZONE), {}))
+    code, out = run("convview", "a.h5", ["color T_K", "color 4", "fields", "save after.png"])
+    assert code == 0 and "of T_K" in out, out
+    assert Path("after.png").exists(), out
+
+
+def test_file_rewritten_after_loading_is_refused():
+    write("live.h5", T_K=(1.0, {"scale": "log"}))
+    env = {k: v for k, v in kippy.child_env().items() if k != "DISPLAY"}
+    with subprocess.Popen([str(kippy.executable("convview")), "live.h5"],
+                          env=env,
+                          stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT,
+                          text=True) as proc:
+        proc.stdin.write("save loaded.png\n")
+        proc.stdin.flush()
+        deadline = time.monotonic() + 20
+        while not Path("loaded.png").exists():
+            assert time.monotonic() < deadline, "convview did not load live.h5"
+            time.sleep(0.05)
+        write("live.h5", models=[1, 2, 4], T_K=(2.0, {"scale": "log"}))
+        out, _ = proc.communicate("color T_K\nsave still.png\nquit\n", timeout=20)
+    assert proc.returncode == 0 and "live.h5 has changed" in out, out
+    assert Path("still.png").exists(), out
 
 
 def test_errors_name_what_is_wrong():
     Path("text.h5").write_text("not hdf5\n")
     code, out = run("convdump", "text.h5")
     assert code != 0 and "cannot open text.h5" in out, out
+    code, out = run("convdump", "absent.h5")
+    assert code != 0 and "no file absent.h5" in out, out
 
     with h5py.File("other.h5", "w") as h5:
         h5["m_g"] = [1.0]

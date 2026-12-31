@@ -72,22 +72,21 @@ SCRIPT = [
 ]
 
 
-def write_h5(kipp, out, nmodels=None):
-    """write the first nmodels models of a .kipp to the .h5 layout, all float64"""
+def write_h5(kipp, out):
+    """rewrite a .kipp in the .h5 layout, all float64"""
     header = [line.split() for line in Path(f"{kipp}.hdr").read_text().splitlines()]
     cols = [words for words in header if words and words[0].isdigit()]
     cells = np.fromfile(kipp, "<f8")
     cells = cells[:cells.size // len(cols) * len(cols)].reshape(-1, len(cols))
     model = cells[:, [words[1] for words in cols].index("model_number")]
     first = np.r_[0, np.flatnonzero(np.diff(model)) + 1]
-    count = np.diff(np.r_[first, len(cells)])[:nmodels]
-    first = first[:nmodels]
+    count = np.diff(np.r_[first, len(cells)])
     with h5py.File(out, "w", track_order=True) as h5:
         models = h5.create_group("models", track_order=True)
         models["first_row"] = first
         models["n_cells"] = count
         for k, name, *unit in cols:
-            data = cells[:count.sum(), int(k) - 1]
+            data = cells[:, int(k) - 1]
             if name in ("model_number", "star_age_yr", "dt_s"):
                 ds = models.create_dataset(name, data=data[first])
             else:

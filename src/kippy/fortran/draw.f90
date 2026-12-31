@@ -27,7 +27,7 @@ module draw
    use iso_c_binding, only: c_int, c_double, c_char, c_null_char
    use typedef, only: int32, real64
    use convdata, only: data, nfields, NEUTRAL, OVERSHOOT, SEMICONV, CONVECTIVE, THERMOHALINE, NCONVTYPES
-   use mesaload, only: cnv_loaded, load_field
+   use mesaload, only: cnv_loaded
    use units, only: unit_id, axis_offset, auto_time_unit, UFAC
    use kipp_state, only: st, nmodels, xval, xedge, ystar, chs
    use bands, only: band_t, bandset_t, chainset_t
@@ -318,7 +318,6 @@ contains
       layer = layer_of_cfield()
       fidx = 0
       if (layer < 0) fidx = field_of_cfield()
-      if (fidx > 0) call load_field(fidx)
       colored = (layer >= 0 .or. fidx > 0)
       vx2 = merge(0.84d0, 0.95d0, colored)
 

@@ -33,6 +33,8 @@ Decided by Riley, 2026-12-31:
 - kippy keeps reading raw `.kipp` streams. There is no converter.
 - The HDF5 file replaces the raw stream as the main data product. `.cnv` is still written beside it as the quick look.
 - The overview with reload on zoom is its own ticket.
+- Cell columns sit at the top level of the file and model datasets in a group `models`.
+- A colour column's range is found when the column is first drawn, but its log or linear state is always known, so a user can choose.
 
 Proposed by the agent, approved by Riley, 2026-12-31:
 
@@ -44,6 +46,8 @@ Proposed by the agent, approved by Riley, 2026-12-31:
 - After a photo restart, repeated model numbers are appended and the last copy wins, as in the raw stream.
 - kippy binds the HDF5 C library through `iso_c_binding`. A compiled Fortran `hdf5.mod` only works with the gfortran version that built it.
 - An `.h5` file without the expected datasets stops the load with an error that names what is missing.
+- The format is specified in `docs/kippfiles.md`, "HDF5 file" (0099c8c). MESA must turn on creation order tracking, which sets the order of the colour fields, and should write the `scale` attribute (`log` or `linear`) of every colour column, or the first `color` list reads the whole column. The `scale` attribute is the agent's choice, following Riley's answer on the log or linear state.
+- HDF5 locks the file while MESA has it open, so kippy cannot open a running run without `HDF5_USE_FILE_LOCKING=FALSE` (seen with 1.10.10).
 - The new reader feeds the same record builder and field binning as the raw stream reader.
 
 ## Testing Decisions

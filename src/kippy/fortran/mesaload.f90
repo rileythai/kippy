@@ -29,7 +29,7 @@ module mesaload
       int32, int64, real64
    use convdata, only: &
       convtype, data, nuc_kind_len, idx_kind_len, nfields, field_names, field_units, &
-      field_vmax, field_vpos, field_log, field_read, &
+      field_vmin, field_vmax, field_vpos, field_log, field_read, &
       ZONE_CHAR, RADIATIVE, NEUTRAL, OVERSHOOT, SEMICONV, CONVECTIVE, THERMOHALINE
    use convbuild, only: &
       SOLMASS, SOLRAD, YR, EPS_BASE, GROW_FAC, REC_NVERS, &
@@ -55,7 +55,7 @@ module mesaload
       !! Last load went through `.cnv` reader, whose grid may be reduced.
 
    character(len=4) :: kipp_axis_units(3) = ''
-      !! Units a `.kipp` header states for age, mass and radius columns, blank where none.
+      !! Units a `.kipp` header or `.h5` file states for age, mass and radius columns, blank where none.
       !!
       !! Indexed by `DIM_TIME`, `DIM_MASS`, `DIM_LENGTH`.
 
@@ -111,6 +111,12 @@ module mesaload
          !! Number of cells of each model.
       integer(int32), allocatable :: rec(:)
          !! Record of each model in `data`, 0 if a later copy of model replaced it.
+      character(len=:), allocatable :: age_col
+         !! Dataset of model ages.
+      real(real64), allocatable :: age(:)
+         !! Age of every model in file, as stored.
+      real(real64), allocatable :: n_cells(:)
+         !! Number of cells of every model in file.
    end type h5source
 
    type(h5source) :: h5src
@@ -471,7 +477,9 @@ contains
       character(len=:), allocatable :: missing
       character(len=4) :: dtunit
       integer(int32), allocatable :: fld_col(:), model(:), mt(:)
-      ! column of each role in `cells` and `models`, order of assign_kipp_col
+      integer(int32), parameter :: ROLE_MODEL = 1, ROLE_AGE = 2, ROLE_DT = 3, ROLE_MASS = 4, &
+                                   ROLE_RADIUS = 5, ROLE_MIX = 6, ROLE_EPS = 7
+      ! column of each role in `cells` and `models`, 0 if absent
       integer(int32) :: c(7), m(7)
       integer(int32) :: i, i1, i2, k, nf, ndata, ncap, nmodel
       real(real64) :: fage, fdt, fmass, frad
@@ -485,20 +493,22 @@ contains
       call h5_columns(file, 'models', models)
       c = 0; m = 0
       do k = 1, size(cells)
-         call assign_kipp_col(cells(k), k, c(1), c(2), c(3), c(4), c(5), c(6), c(7))
+         call assign_kipp_col(cells(k), k, c(ROLE_MODEL), c(ROLE_AGE), c(ROLE_DT), c(ROLE_MASS), &
+                              c(ROLE_RADIUS), c(ROLE_MIX), c(ROLE_EPS))
       end do
       do k = 1, size(models)
-         call assign_kipp_col(models(k), k, m(1), m(2), m(3), m(4), m(5), m(6), m(7))
+         call assign_kipp_col(models(k), k, m(ROLE_MODEL), m(ROLE_AGE), m(ROLE_DT), m(ROLE_MASS), &
+                              m(ROLE_RADIUS), m(ROLE_MIX), m(ROLE_EPS))
       end do
       missing = ''
-      if (m(1) == 0) missing = missing//' models/model_number'
-      if (m(2) == 0) missing = missing//' models/star_age_yr'
+      if (m(ROLE_MODEL) == 0) missing = missing//' models/model_number'
+      if (m(ROLE_AGE) == 0) missing = missing//' models/star_age_yr'
       if (h5_rows(file, 'models/first_row') < 0) missing = missing//' models/first_row'
       if (h5_rows(file, 'models/n_cells') < 0) missing = missing//' models/n_cells'
-      if (c(4) == 0) missing = missing//' m_g'
-      if (c(5) == 0) missing = missing//' r_cm'
-      if (c(6) == 0) missing = missing//' mixing_type'
-      if (c(7) == 0) missing = missing//' eps_net_erg_g_s'
+      if (c(ROLE_MASS) == 0) missing = missing//' m_g'
+      if (c(ROLE_RADIUS) == 0) missing = missing//' r_cm'
+      if (c(ROLE_MIX) == 0) missing = missing//' mixing_type'
+      if (c(ROLE_EPS) == 0) missing = missing//' eps_net_erg_g_s'
       if (len(missing) > 0) &
          error stop '[loadh5] '//trim(path)//' is not a kippy file, missing:'//missing
 
@@ -521,25 +531,29 @@ contains
       end do
 
       ! factors to s, g and cm; unstated units are those the names imply
-      call kipp_axis_unit(models(m(2)), h5_text(file, 'models/'//models(m(2)), 'units'), DIM_TIME, YR, &
+      call kipp_axis_unit(models(m(ROLE_AGE)), h5_text(file, 'models/'//models(m(ROLE_AGE)), 'units'), DIM_TIME, YR, &
                           fage, kipp_axis_units(DIM_TIME))
       fdt = 1.d0
-      if (m(3) > 0) call kipp_axis_unit(models(m(3)), h5_text(file, 'models/'//models(m(3)), 'units'), &
+      if (m(ROLE_DT) > 0) call kipp_axis_unit(models(m(ROLE_DT)), h5_text(file, 'models/'//models(m(ROLE_DT)), 'units'), &
                                         DIM_TIME, 1.d0, fdt, dtunit)
-      call kipp_axis_unit(cells(c(4)), colunits(c(4)), DIM_MASS, 1.d0, fmass, kipp_axis_units(DIM_MASS))
-      call kipp_axis_unit(cells(c(5)), colunits(c(5)), DIM_LENGTH, 1.d0, frad, kipp_axis_units(DIM_LENGTH))
+      call kipp_axis_unit(cells(c(ROLE_MASS)), colunits(c(ROLE_MASS)), DIM_MASS, 1.d0, fmass, kipp_axis_units(DIM_MASS))
+      call kipp_axis_unit(cells(c(ROLE_RADIUS)), colunits(c(ROLE_RADIUS)), DIM_LENGTH, 1.d0, frad, kipp_axis_units(DIM_LENGTH))
 
       ! a writer killed mid-flush can leave the model datasets uneven
-      nmodel = int(min(h5_rows(file, 'models/'//models(m(1))), h5_rows(file, 'models/'//models(m(2))), &
+      nmodel = int(min(h5_rows(file, 'models/'//models(m(ROLE_MODEL))), h5_rows(file, 'models/'//models(m(ROLE_AGE))), &
                        h5_rows(file, 'models/first_row'), h5_rows(file, 'models/n_cells')), int32)
-      if (m(3) > 0) nmodel = min(nmodel, int(h5_rows(file, 'models/'//models(m(3))), int32))
+      if (m(ROLE_DT) > 0) nmodel = min(nmodel, int(h5_rows(file, 'models/'//models(m(ROLE_DT))), int32))
       allocate (number(nmodel), age(nmodel), dt(nmodel), first(nmodel), nz(nmodel))
-      call h5_read(file, 'models/'//models(m(1)), 0_int64, number)
-      call h5_read(file, 'models/'//models(m(2)), 0_int64, age)
+      call h5_read(file, 'models/'//models(m(ROLE_MODEL)), 0_int64, number)
+      call h5_read(file, 'models/'//models(m(ROLE_AGE)), 0_int64, age)
       dt = 0.d0
-      if (m(3) > 0) call h5_read(file, 'models/'//models(m(3)), 0_int64, dt)
+      if (m(ROLE_DT) > 0) call h5_read(file, 'models/'//models(m(ROLE_DT)), 0_int64, dt)
       call h5_read(file, 'models/first_row', 0_int64, first)
       call h5_read(file, 'models/n_cells', 0_int64, nz)
+
+      h5src%age_col = 'models/'//models(m(ROLE_AGE))
+      h5src%age = age
+      h5src%n_cells = nz
 
       model = nint(number)
       keep = model >= ifirst .and. model <= ilast .and. nz > 0.d0
@@ -557,10 +571,10 @@ contains
       do while (i1 <= size(model))
          call h5_block(i1, i2, row, n)
          allocate (xm(n), rn(n), mix(n), eps(n))
-         call h5_read(file, cells(c(4)), row, xm)
-         call h5_read(file, cells(c(5)), row, rn)
-         call h5_read(file, cells(c(6)), row, mix)
-         call h5_read(file, cells(c(7)), row, eps)
+         call h5_read(file, cells(c(ROLE_MASS)), row, xm)
+         call h5_read(file, cells(c(ROLE_RADIUS)), row, rn)
+         call h5_read(file, cells(c(ROLE_MIX)), row, mix)
+         call h5_read(file, cells(c(ROLE_EPS)), row, eps)
          xm = xm*fmass
          rn = rn*frad
          mt = nint(mix)
@@ -587,10 +601,6 @@ contains
          k = record_of(model(i))
          h5src%rec(i) = merge(0_int32, k, taken(k))
          taken(k) = .true.
-      end do
-      do i = 1, int(size(data), int32)
-         data(i)%nfld = nf
-         allocate (data(i)%fld(2, nf))
       end do
       print *, '[loadh5] Loaded models', data(1)%ncyc, ' - ', &
          data(size(data))%ncyc
@@ -650,26 +660,36 @@ contains
       if (.not. known) known = h5src%scale(f) /= ''
    end function field_scale_known
 
-   subroutine load_field(f)
+   subroutine load_field(f, ok)
       !! Read and bin a colour field that `loadh5` left unread; does nothing for a field already read.
       !!
       !! First pass finds range, second bins every model, so a long column never fully resides in
-      !! memory. Default scale is the one file states, else from range as for other inputs.
+      !! memory. Default scale is the one file states, else from range as for other inputs. If column
+      !! cannot be read, prints why and leaves field unread.
       ! Arguments
       integer(int32), intent(in) :: f
          !! Field index in registry.
+      logical, intent(out) :: ok
+         !! Whether field is read.
       integer(int64) :: file, row, n
       integer(int32) :: i, i1, i2, j, pass, nz
       real(real64), allocatable :: v(:), raw(:)
 
-      if (field_read(f)) return
-      file = h5_open(h5src%path)
-      do pass = 1, 2
+      ok = field_read(f)
+      if (ok) return
+      file = h5_open(h5src%path, ok)
+      if (.not. ok) return
+      ok = h5_unchanged(file)
+      if (.not. ok) print '(a)', ' [load_field] '//trim(h5src%path)//' has changed since it was loaded, open it again'
+      field_vmin(f) = huge(1.d0); field_vmax(f) = -huge(1.d0); field_vpos(f) = huge(1.d0)
+      passes: do pass = 1, 2
          i1 = 1
          do while (i1 <= size(h5src%nz))
+            if (.not. ok) exit passes
             call h5_block(i1, i2, row, n)
             allocate (v(n))
-            call h5_read(file, h5src%col(f), row, v)
+            call h5_read(file, h5src%col(f), row, v, ok)
+            if (.not. ok) exit passes
             do i = i1, i2
                nz = int(h5src%nz(i), int32)
                raw = v(h5src%first(i) - row + nz:h5src%first(i) - row + 1:-1)
@@ -678,7 +698,13 @@ contains
                      call update_field_range(f, raw(j))
                   end do
                else if (h5src%rec(i) > 0) then
-                  call build_field_layer(raw, nz, f, data(h5src%rec(i))%fld(:, f))
+                  associate (cnv => data(h5src%rec(i)))
+                     ! shortcut: first field read makes room for all of them, about 0.3 kB per model
+                     ! and field; index only read fields if runs of 400k models need that memory
+                     if (.not. allocated(cnv%fld)) allocate (cnv%fld(2, nfields))
+                     cnv%nfld = nfields
+                     call build_field_layer(raw, nz, f, cnv%fld(:, f))
+                  end associate
                end if
             end do
             deallocate (v)
@@ -692,10 +718,25 @@ contains
                field_log(f) = .false.
             end if
          end if
-      end do
+      end do passes
       call h5_close(file)
-      field_read(f) = .true.
+      field_read(f) = ok
    end subroutine load_field
+
+   logical function h5_unchanged(file) result(same)
+      !! Test whether file still holds the models of last load, by age and number of cells.
+      !!
+      !! Models added since then are fine.
+      ! Arguments
+      integer(int64), intent(in) :: file
+         !! File id.
+      real(real64) :: age(size(h5src%age)), n_cells(size(h5src%n_cells))
+      same = h5_rows(file, h5src%age_col) >= size(age) .and. h5_rows(file, 'models/n_cells') >= size(n_cells)
+      if (.not. same) return
+      call h5_read(file, h5src%age_col, 0_int64, age, same)
+      if (same) call h5_read(file, 'models/n_cells', 0_int64, n_cells, same)
+      if (same) same = all(age == h5src%age) .and. all(n_cells == h5src%n_cells)
+   end function h5_unchanged
 
    subroutine fill_kipp_fields(path, ncols, c_model, fld_col, nf, &
                                recs, ndata, ifirst, ilast)
@@ -915,15 +956,15 @@ contains
    end function third_word
 
    subroutine kipp_axis_unit(col, tok, dm, def, fac, unit)
-      !! Find cgs factor of a `.kipp` age, time step, mass or radius column.
+      !! Find cgs factor of a `.kipp` or `.h5` age, time step, mass or radius column.
       !!
-      !! `def` when header gives no unit, else stated unit's factor, which must have dimension `dm`.
+      !! `def` when file gives no unit, else stated unit's factor, which must have dimension `dm`.
       !! Any other unit stops load w/ error listing allowed units.
       ! Arguments
       character(len=*), intent(in) :: col
          !! Column name, for the error message.
       character(len=*), intent(in) :: tok
-         !! Unit the header states, blank if none.
+         !! Unit the file states, blank if none.
       integer(int32), intent(in) :: dm
          !! Dimension code of column, a `units` `DIM_` constant.
       real(real64), intent(in) :: def
@@ -947,7 +988,7 @@ contains
       do k = 1, size(UNAME)
          if (UDIM(k) == dm) allowed = trim(allowed)//' '//trim(UNAME(k))
       end do
-      error stop '[loadkipp] column '//trim(col)//' has unit '//trim(tok)// &
+      error stop '[mesaload] column '//trim(col)//' has unit '//trim(tok)// &
          '; use one of'//trim(allowed)
    end subroutine kipp_axis_unit
 

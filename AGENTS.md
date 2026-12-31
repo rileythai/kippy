@@ -11,7 +11,7 @@ The plotting core is compiled Fortran (`kipp.f90`) linked against the bundled
 [giza](https://github.com/danieljprice/giza) plotting library (a git submodule).
 Python drives the compiled executables as subprocesses. Key areas:
 
-- **Reader**: `.cnv` binary reader (`convload.f90`/`convdata.f90`/`typedef.f90`) plus a MESA profiles reader (`mesaload.f90`)
+- **Reader**: `.cnv` binary reader (`convload.f90`/`convdata.f90`/`typedef.f90`) plus the MESA profiles, `.kipp` and `.h5` readers (`mesaload.f90`, HDF5 calls in `h5file.c`)
 - **Viewer core**: `kipp.f90` band tracer + giza rendering; `convview.f90` stdin REPL
 - **Build**: meson-python compiles the Fortran and builds the giza submodule on first build (`tools/build_giza.py`)
 - **Python API**: `kippy.view`/`kippy.dump` launchers + `convview`/`convdump` console scripts (`src/kippy/_cli.py`)
@@ -23,10 +23,11 @@ Index: @.agents/INDEX.md
 ### Building
 
 The build uses meson / ninja via meson-python and compiles giza on first build,
-so a Fortran toolchain and giza's backends are required:
+so a Fortran toolchain, giza's backends and HDF5 are required:
 
 - `gfortran`, `meson`, `ninja`
 - `cairo`, `libx11`, `freetype2` development packages (giza backends)
+- `hdf5` development package, 1.10 or newer
 
 ```bash
 # clone with submodules (or: git submodule update --init --recursive)
