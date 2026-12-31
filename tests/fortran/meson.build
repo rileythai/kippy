@@ -23,6 +23,7 @@ test_units = executable(
   files('test_units.f90'),
   fortran_args: fflags,
   link_with: reader_lib,
+  link_language: 'fortran',
   install: false,
 )
 test('units', test_units)
@@ -32,6 +33,7 @@ test_bands = executable(
   files('test_bands.f90'),
   fortran_args: fflags,
   link_with: [kipp_lib, reader_lib],
+  link_language: 'fortran',
   install: false,
 )
 test('bands', test_bands)

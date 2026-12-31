@@ -68,12 +68,21 @@ if not hdf5.found()
   hdf5 = dependency('hdf5', language: 'c')
 endif
 
+# apple's cc rejects -fopenmp, so the c file is built apart from the openmp code
+h5_lib = static_library(
+  'kipp_h5',
+  files('fortran/h5file.c'),
+  dependencies: hdf5,
+  install: false,
+)
+
 # --- input readers (.cnv, MESA, .kipp, .h5, seq) ---
 reader_lib = static_library(
   'kipp_reader',
-  files('fortran/typedef.f90', 'fortran/units.f90', 'fortran/convdata.f90', 'fortran/convload.f90', 'fortran/convbuild.f90', 'fortran/h5file.c', 'fortran/h5file.f90', 'fortran/mesaload.f90', 'fortran/monload.f90'),
+  files('fortran/typedef.f90', 'fortran/units.f90', 'fortran/convdata.f90', 'fortran/convload.f90', 'fortran/convbuild.f90', 'fortran/h5file.f90', 'fortran/mesaload.f90', 'fortran/monload.f90'),
   fortran_args: fflags,
-  dependencies: [omp, hdf5],
+  link_with: h5_lib,
+  dependencies: omp,
   install: false,
 )
 
@@ -103,6 +112,7 @@ executable(
   giza_fobj,
   fortran_args: fflags,
   link_with: [kipp_lib, reader_lib],
+  link_language: 'fortran',
   link_args: ['-L' + meson.current_build_dir(), '-lgiza', '-lm'],
   link_depends: [giza[2]],
   dependencies: [giza_backends, omp],
@@ -123,6 +133,7 @@ executable(
   files('fortran/convdump.f90'),
   fortran_args: fflags,
   link_with: reader_lib,
+  link_language: 'fortran',
   dependencies: omp,
   install: true,
   install_dir: bindir,
