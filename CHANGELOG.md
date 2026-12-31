@@ -4,6 +4,15 @@ All notable changes to kippy are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and kippy uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- HDF5 input: a path ending in `.h5` opens a compressed, column-wise file with
+  its own precision for each column. Loading reads only the columns of the plain
+  diagram, and a colour field is read when it is first drawn.
+- The wheels bundle the HDF5 library, and building from source needs it.
+
 ## [0.2.0] - 2026-11-05
 
 ### Added

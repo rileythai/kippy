@@ -3,14 +3,15 @@ description = "rebuild kippy into .venv as an editable install (fortran edits th
 run = "uv sync --reinstall-package kippy"
 
 [tasks.smoke]
-description = "render a synthetic .kipp headless with the installed kippy"
+description = "render a synthetic .kipp and a tiny .h5 headless with the installed kippy"
 run = "env -u DISPLAY uv run tools/smoke_test.py"
 
 [tasks.test]
-description = "run the fortran unit tests with meson test in the editable build dir"
+description = "run the fortran unit tests with meson test in the editable build dir, then the .h5 reader tests"
 run = '''
 tag=$(uv run python -c "import sys; print('cp%d%d' % sys.version_info[:2])")
 uv run meson test -C "build/$tag" --print-errorlogs
+uv run tools/h5_test.py
 '''
 
 [tasks."docs:serve"]

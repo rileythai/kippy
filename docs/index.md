@@ -3,8 +3,8 @@
 <video src="kippy_demo_v2.webm" autoplay loop muted playsinline title="Demonstration of kippy on an AGB model from MESA"></video>
 
 `kippy` is an interactive Kippenhahn diagram diagnostic tool for various stellar
-evolution codes, including [MESA](https://mesastar.org) profiles or
-[customized raw binary (`.kipp`) streams](https://kippy.rileythai.com/kippfiles/),
+evolution codes, including [MESA](https://mesastar.org) profiles,
+[customized raw binary (`.kipp`) streams and HDF5 (`.h5`) files](https://kippy.rileythai.com/kippfiles/),
 [KEPLER](https://2sn.erc.monash.edu/kepler/doc)-style compressed `.cnv` files, and MONASH `.seq`
 files.
 

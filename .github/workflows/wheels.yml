@@ -15,8 +15,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      # meson setup runs during the sdist build and needs the giza backends
-      - run: sudo apt-get update && sudo apt-get install -y gfortran libcairo2-dev libx11-dev libfreetype-dev
+      # meson setup runs during the sdist build and needs the giza backends and hdf5
+      - run: sudo apt-get update && sudo apt-get install -y gfortran libcairo2-dev libx11-dev libfreetype-dev libhdf5-dev
       - run: pipx run build --sdist
       - uses: actions/upload-artifact@v7
         with:

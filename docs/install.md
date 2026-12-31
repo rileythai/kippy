@@ -4,7 +4,7 @@
 
 kippy runs on Linux and macOS. Pre-built wheels for Linux (x86_64, aarch64) and
 macOS 15 or newer (Apple Silicon, Intel) bundle all relevant libraries,
-including `giza`, `cairo`, and `gfortran` runtime libs.
+including `giza`, `cairo`, `hdf5`, and `gfortran` runtime libs.
 
 ```bash
 pip install kippy
@@ -45,14 +45,14 @@ Fortran core and bundled giza library requires:
 - `gfortran`
 - `meson`
 - `ninja`
-- development packages for cairo, libx11, and freetype2
+- development packages for cairo, libx11, freetype2, and HDF5 1.10 or newer
 
 On macOS, install the Xcode command line tools and these Homebrew packages:
 
 ```bash
 # macOS
 xcode-select --install
-brew install gcc meson ninja pkgconf cairo libx11 freetype
+brew install gcc meson ninja pkgconf cairo libx11 freetype hdf5
 brew install --cask xquartz # so you can actually display stuff
 ```
 
@@ -60,11 +60,11 @@ For Linux:
 ```bash
 # ubuntu/debian
 sudo apt update
-sudo apt install -y build-essential gfortran meson ninja-build pkg-config libcairo2-dev libx11-dev libfreetype-dev
+sudo apt install -y build-essential gfortran meson ninja-build pkg-config libcairo2-dev libx11-dev libfreetype-dev libhdf5-dev
 ```
 ```bash
 # fedora/rhel/rocky/alma
-sudo dnf install -y gcc gcc-c++ gcc-gfortran meson ninja-build pkgconf-pkg-config cairo-devel libX11-devel freetype-devel
+sudo dnf install -y gcc gcc-c++ gcc-gfortran meson ninja-build pkgconf-pkg-config cairo-devel libX11-devel freetype-devel hdf5-devel # hdf5-devel comes from EPEL on rhel, rocky and alma
 ```
 
 

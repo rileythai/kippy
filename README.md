@@ -9,8 +9,8 @@
 ![Demonstration of kippy on an AGB model from MESA](https://raw.githubusercontent.com/rileythai/kippy/main/docs/kippy_demo.gif)
 
 `kippy` is an interactive Kippenhahn diagram diagnostic tool for various stellar
-evolution codes, including [MESA](https://mesastar.org) profiles or
-[customized raw binary (`.kipp`) streams](https://kippy.rileythai.com/kippfiles/),
+evolution codes, including [MESA](https://mesastar.org) profiles,
+[customized raw binary (`.kipp`) streams and HDF5 (`.h5`) files](https://kippy.rileythai.com/kippfiles/),
 [KEPLER](https://2sn.erc.monash.edu/kepler/doc)-style compressed `.cnv` files, and MONASH `.seq`
 files.
 
@@ -48,20 +48,20 @@ The wheels expect X11, which requires
 
 Building from source (the sdist, or a clone) compiles the Fortran core and the
 bundled giza library, so it needs `gfortran`, `meson`, `ninja`, and the cairo,
-libx11, and freetype2 development packages:
+libx11, freetype2 and HDF5 development packages:
 ```bash
 # macOS
-brew install gcc meson ninja pkgconf cairo libx11 freetype
+brew install gcc meson ninja pkgconf cairo libx11 freetype hdf5
 brew install --cask xquartz # so you can actually display stuff
 ```
 ```bash
 # ubuntu/debian
 sudo apt update
-sudo apt install -y build-essential gfortran meson ninja-build pkg-config libcairo2-dev libx11-dev libfreetype-dev
+sudo apt install -y build-essential gfortran meson ninja-build pkg-config libcairo2-dev libx11-dev libfreetype-dev libhdf5-dev
 ```
 ```bash
 # fedora/rhel/rocky/alma
-sudo dnf install -y gcc gcc-c++ gcc-gfortran meson ninja-build pkgconf-pkg-config cairo-devel libX11-devel freetype-devel
+sudo dnf install -y gcc gcc-c++ gcc-gfortran meson ninja-build pkgconf-pkg-config cairo-devel libX11-devel freetype-devel hdf5-devel # hdf5-devel comes from EPEL on rhel, rocky and alma
 ```
 
 We recommend using the [`uv`](https://docs.astral.sh/uv/) package manager for building from source directly:

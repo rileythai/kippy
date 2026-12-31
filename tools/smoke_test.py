@@ -17,11 +17,12 @@
 # You should have received a copy of the GNU Lesser General Public
 # License along with kippy. If not, see <https://www.gnu.org/licenses/>.
 
-"""render a tiny synthetic .kipp run headless and check a png comes out
+"""render a tiny synthetic .kipp run and a tiny .h5 headless and check pngs come out
 
 the cibuildwheel test command, so each built wheel runs its bundled
 executables and libraries rather than only installing. stdlib only, since the
-test env holds just the wheel.
+test env holds just the wheel; tests/tiny.h5 is the first three models of the
+profiles fixture.
 """
 
 import os
@@ -33,6 +34,7 @@ import kippy
 
 COLS = ["model_number", "star_age_yr", "m_g", "r_cm", "mixing_type", "eps_nuc"]
 NZONE = 8
+TINY_H5 = Path(__file__).resolve().parent.parent / "tests" / "tiny.h5"
 
 
 def write_fixture(path):
@@ -50,11 +52,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)
         kipp = Path(tmp) / "smoke.kipp"
-        png = Path(tmp) / "smoke.png"
         write_fixture(kipp)
-        kippy.view(kipp, commands=[f"save {png}", "quit"])
-        assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", f"no png written to {png}"
-        print(kippy.dump(kipp))
+        for src in (kipp, TINY_H5):
+            png = Path(tmp) / f"{src.stem}.png"
+            kippy.view(src, commands=["color 4", f"save {png}", "quit"])
+            assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", f"no png written to {png}"
+            print(kippy.dump(src))
     print("smoke test ok")
 
 

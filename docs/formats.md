@@ -3,9 +3,10 @@
 `kippy` chooses a reader from the given path. The checks are ordered as: 
 
 1. a basename beginning with `seq.` or ending with `.seq` selects MONASH readers.
-2. a path ending with `.kipp` selects `.kipp` readers.
-3. path where `<path>/profiles.index` exists selects MESA ASCII profile readers.
-4. all other paths use KEPLER convection reader; does not check for `.cnv` suffix.
+2. a path ending with `.h5` selects the HDF5 reader.
+3. a path ending with `.kipp` selects `.kipp` readers.
+4. path where `<path>/profiles.index` exists selects MESA ASCII profile readers.
+5. all other paths use KEPLER convection reader; does not check for `.cnv` suffix.
 
 !!! tip
     `kippy` works best when you output _every single model_ for plotting. This 
@@ -17,6 +18,7 @@
 | --- | --- | --- | --- | --- |
 | KEPLER-style `.cnv` | Fallback after the other checks | Native `yzip` and `iconv` zone records | Native nuclear, neutrino, and related energy layers | No generic source-column fields |
 | Raw `.kipp` stream | Path ends with `.kipp` | The stream's mixing column | One eps column for net energy layer | Every named non-structural column in the `.hdr` sidecar |
+| HDF5 `.h5` file | Path ends with `.h5` | The file's mixing column | One eps column for net energy layer | Every other cell column in the file |
 | MESA profiles directory | `<path>/profiles.index` exists | `mixing_type` | `eps_nuc`; `eps_nuc_neu_total` for neutrino layer | `logT`, `logRho`, `logL`, `luminosity`, `logP`, `pressure`, `opacity`, `entropy`, and `velocity`, when present |
 | MONASH `seq` | Basename begins with `seq.` or ends with `.seq` | `kcvtn` | Approximated epsnuc from `dL/dm` | Temperature, density, pressure, luminosity, internal energy, convective velocity, seven reaction rates and seven mass fractions |
 
@@ -86,6 +88,12 @@ described in [`.kipp` files](kippfiles.md#file-format).
     the full run out of memory. 
 
 
+### HDF5 `.h5` file
+
+An [`.h5` file](kippfiles.md#hdf5-file) holds the same quantities as a `.kipp` stream, compressed and
+stored column by column, with its own precision for each column. Loading reads only the columns of the
+plain diagram. A colour field is read when it is first drawn, so extra columns do not slow loading.
+
 ### MONASH `seq`
 
 The MONASH `seq` reader expects a gfortran sequential-unformatted file with one
@@ -143,6 +151,7 @@ Use `color <column>` to select a registered non-structural column. See [the usag
 Note that with each file format, color fields are loaded differently:
 
 - The `.kipp` reader registers every named non-structural source column given in the header.
+- The `.h5` reader registers every cell column with no other role, and reads it when it is first drawn.
 - the MESA profiles and MONASH readers only register the curated fields listed above.
 - KEPLER-style `.cnv` files do not load any non-structural sources.
 
@@ -151,9 +160,10 @@ Use `fields` to list the selectors and ranges available for the loaded input.
 
 Some other notes:
 
-* On load, field values are always quantized into 24 contour bins over the minimum and maximum across the loaded run. 
+* On load (for `.h5`, on first use), field values are always quantized into 24 contour bins over the minimum and maximum across the loaded run. 
 * Scaling switches automatically from linear to logarithmic when the complete range is positive and 
   spans more than two decades. `color -<number>` shows a column in the other scale. 
+  A `scale` attribute in an `.h5` file sets the starting scale instead.
 * A logarithmic scale starts at the smallest positive value in the run, and values at 
   or below zero fall in the lowest bin. A column with no positive values has no 
   logarithmic scale. Both scales are binned at load to provide immediate switching.
@@ -162,7 +172,7 @@ Some other notes:
 ### Unit recognition
 
 The colorbar title is determined from the column name and displayed with a derived unit in brackets. 
-The unit is either given by a `.kipp` header entry, or else a unit suffix on the
+The unit is either given by a `.kipp` header entry or an `.h5` `units` attribute, or else a unit suffix on the
 name, e.g., `_K`, `_g`, `_cm`, `_s`, `_yr`, `_gcc` (g/cm^3), `_erg_s` (erg/s) or
 `_erg_g_s` (erg/g/s).
 

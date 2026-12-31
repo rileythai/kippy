@@ -5,7 +5,8 @@
 When using `kippy` with `MESA`, it is generally optimal for both disk space and file count to instead dump the relevant quantities into Fortran binary over the native ASCII formats of `profile` files. The routines to make the `.kipp` files that `kippy` expects, and an example/tutorial for their implementation, are on the [writing from MESA](mesa.md) page.
 
 The [file format](#file-format) itself is specified below,
-for writing `.kipp` files from other codes.
+for writing `.kipp` files from other codes. The same data can also be stored as a compressed
+[HDF5 file](#hdf5-file), which suits long runs.
 
 ## File format
 
@@ -124,3 +125,84 @@ is offered as a colour field under its header name, so it can be shown with
 `color <name>`. Names longer than 32 characters are truncated. See
 [colour fields](formats.md#colour-fields) for how the values are binned and
 how the colorbar title shows the unit.
+
+## HDF5 file
+
+A path ending in `.h5` is read as an HDF5 file of columns. It holds the same quantities as a `.kipp`
+stream and needs no header file. Each column is a one-dimensional dataset of integers or floats of any
+precision, which `kippy` converts to 64-bit floats as it reads.
+
+### Cell columns
+
+Cell columns sit at the top level and have one value per cell:
+
+- the four cell roles of [required columns](#required-columns), under the same accepted names: mass
+  coordinate, radius coordinate, mixing type and energy generation.
+- any other column, offered as a [colour field](#colour-fields) under its dataset name.
+
+The cells of one model are contiguous and run from the **surface to the centre**.
+
+### Models
+
+The group `models` has one value per model in each dataset:
+
+| Dataset | Meaning |
+| --- | --- |
+| `model_number` | Model number |
+| `star_age_yr` | Age, in years unless `units` says otherwise |
+| `dt_s` | Time step, in seconds unless `units` says otherwise. Optional |
+| `first_row` | Row of the model's first cell in every cell column, counted from 0 |
+| `n_cells` | Number of cells |
+
+The other accepted names of the first three also work. When a model number appears more than once, the
+last copy is kept. Rows that no model points to are ignored, and so are models missing from any of these
+datasets. A writer that adds the cells first and `n_cells` last therefore leaves a readable file if it is
+killed.
+
+If a required dataset is missing, the load stops with an error that lists every missing one.
+
+### Attributes
+
+Both are optional text attributes of a dataset:
+
+| Attribute | Meaning |
+| --- | --- |
+| `units` | Unit of the column, with the names and rules of the [header file](#header-file) |
+| `scale` | `log` or `linear`, the scale a colour field starts in |
+
+`kippy` reads a colour field when it is first drawn, so the `color` list shows no range for it before
+that. Without a `scale`, `kippy` must read the column to choose one, as
+[colour fields](formats.md#colour-fields) describes, and the first `color` list waits for every such
+column. State a `scale` in files of long runs.
+
+### Writing
+
+- Create the file with creation order tracking (`track_order=True` in h5py,
+  `H5Pset_link_creation_order` in HDF5). `kippy` then numbers the colour fields in the order they were
+  written, and otherwise alphabetically.
+- Compress with gzip and shuffle, which every HDF5 library can read. Chunks of 131072 rows suit
+  `kippy`, which reads about 8 of them at a time.
+- 32-bit floats keep 7 digits and turn values below about 1e-45 into zero, so keep the mass coordinate
+  and trace abundances in 64 bits.
+
+```python
+import h5py
+import numpy as np
+
+n_cells = np.array([1500, 1510])
+with h5py.File("run.h5", "w", track_order=True) as h5:
+    for name, values in cells.items():  # m_g, r_cm, mixing_type, eps_nuc, ...
+        h5.create_dataset(name, data=values, chunks=(131072,), maxshape=(None,),
+                          shuffle=True, compression="gzip", compression_opts=1)
+    h5["T_K"].attrs["scale"] = "log"
+    h5["models/model_number"] = [1, 2]
+    h5["models/star_age_yr"] = [1.0e3, 1.1e3]
+    h5["models/first_row"] = np.cumsum(n_cells) - n_cells
+    h5["models/n_cells"] = n_cells
+```
+
+One model of a column is then `h5["T_K"][first:first + n]`.
+
+!!! note
+    HDF5 locks a file while a program has it open for writing, so `kippy` cannot open it until that
+    program closes it. Set `HDF5_USE_FILE_LOCKING=FALSE` in the environment to open it anyway.
