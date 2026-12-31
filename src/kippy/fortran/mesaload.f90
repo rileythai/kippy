@@ -18,17 +18,18 @@
 
 ! mesaload.f90 -- MESA profile and .kipp readers, and the input dispatcher
 module mesaload
-   !! MESA profile and `.kipp` readers, and dispatcher over every input format.
+   !! MESA profile, `.kipp` and `.h5` readers, and dispatcher over every input format.
    !!
    !! `load_convection` picks reader from path ("Input formats", docs/formats.md); every reader
    !! fills `convdata%data` w/ one `.cnv`-layout record per model. Non-structural source columns
-   !! (every named `.kipp` column, a curated MESA set) register as colour fields, binned into
+   !! (every named `.kipp` or `.h5` column, a curated MESA set) register as colour fields, binned into
    !! `FIELD_NBINS` levels over whole-sequence range.
 
    use typedef, only: &
       int32, int64, real64
    use convdata, only: &
-      convtype, data, nuc_kind_len, idx_kind_len, field_names, field_units, &
+      convtype, data, nuc_kind_len, idx_kind_len, nfields, field_names, field_units, &
+      field_vmax, field_vpos, field_log, field_read, &
       ZONE_CHAR, RADIATIVE, NEUTRAL, OVERSHOOT, SEMICONV, CONVECTIVE, THERMOHALINE
    use convbuild, only: &
       SOLMASS, SOLRAD, YR, EPS_BASE, GROW_FAC, REC_NVERS, &
@@ -40,12 +41,15 @@ module mesaload
       unit_id, UNAME, UDIM, UFAC, DIM_TIME, DIM_MASS, DIM_LENGTH
    use monload, only: &
       loadmon
+   use h5file, only: &
+      H5_NAME_LEN, h5_open, h5_close, h5_columns, h5_rows, h5_read, h5_text
 !$ use omp_lib, only: omp_get_max_threads
 
    implicit none (type, external)
    private
 
    public :: loadmesa, load_convection, cnv_loaded, kipp_axis_units
+   public :: load_field, field_scale_known
 
    logical :: cnv_loaded = .false.
       !! Last load went through `.cnv` reader, whose grid may be reduced.
@@ -93,13 +97,32 @@ module mesaload
          !! Value per cell (rows, centre to surface) and field (columns).
    end type rawset
 
+   type :: h5source
+      !! `.h5` file of last load, from which `load_field` reads colour fields.
+      character(len=:), allocatable :: path
+         !! Path of file.
+      character(len=H5_NAME_LEN), allocatable :: col(:)
+         !! Dataset of each field.
+      character(len=8), allocatable :: scale(:)
+         !! Scale file states for each field: `log`, `linear` or blank.
+      integer(int64), allocatable :: first(:)
+         !! First row of each model in range, from 0, in file order.
+      integer(int64), allocatable :: nz(:)
+         !! Number of cells of each model.
+      integer(int32), allocatable :: rec(:)
+         !! Record of each model in `data`, 0 if a later copy of model replaced it.
+   end type h5source
+
+   type(h5source) :: h5src
+      !! Source of unread colour fields.
+
 contains
 
    subroutine load_convection(path, ifirst, ilast)
       !! Load any supported input into `data`, reader picked from path.
       !!
-      !! Basename `seq.*` or `*.seq`: MONASH; `.kipp`: raw float64 cell stream; directory holding
-      !! `profiles.index`: MESA run; else KEPLER `.cnv`. Lets every format work wherever a `.cnv`
+      !! Basename `seq.*` or `*.seq`: MONASH; `.h5`: HDF5 cell columns; `.kipp`: raw float64 cell
+      !! stream; directory holding `profiles.index`: MESA run; else KEPLER `.cnv`. Lets every format work wherever a `.cnv`
       !! path did.
       ! Arguments
       character(len=*), intent(in) :: path
@@ -117,6 +140,10 @@ contains
       if ((len_trim(basename) >= 4 .and. basename(1:4) == 'seq.') .or. &
           has_suffix(basename, '.seq')) then
          call loadmon(path, ifirst, ilast)
+         return
+      end if
+      if (has_suffix(path, '.h5')) then
+         call loadh5(path, ifirst, ilast)
          return
       end if
       if (has_suffix(path, '.kipp')) then
@@ -423,6 +450,252 @@ contains
       print *, '[loadkipp] Loaded models', data(1)%ncyc, ' - ', &
          data(size(data))%ncyc
    end subroutine loadkipp
+
+   subroutine loadh5(path, ifirst, ilast)
+      !! Load `.h5` file of cell columns into `data` ("HDF5 file", docs/kippfiles.md).
+      !!
+      !! Reads model datasets and the four cell columns of a plain diagram; colour fields are
+      !! registered unread, for `load_field`. Units, column roles and records as in `loadkipp`.
+      ! Arguments
+      character(len=*), intent(in) :: path
+         !! Path of `.h5` file.
+      integer(int32), intent(in) :: ifirst
+         !! First model number to load.
+      integer(int32), intent(in) :: ilast
+         !! Last model number to load.
+
+      integer(int64) :: file, row, n
+      character(len=H5_NAME_LEN), allocatable :: cells(:), models(:)
+      character(len=H5_NAME_LEN) :: tok
+      character(len=32), allocatable :: colunits(:)
+      character(len=:), allocatable :: missing
+      character(len=4) :: dtunit
+      integer(int32), allocatable :: fld_col(:), model(:), mt(:)
+      ! column of each role in `cells` and `models`, order of assign_kipp_col
+      integer(int32) :: c(7), m(7)
+      integer(int32) :: i, i1, i2, k, nf, ndata, ncap, nmodel
+      real(real64) :: fage, fdt, fmass, frad
+      real(real64), allocatable :: number(:), age(:), dt(:), first(:), nz(:)
+      real(real64), allocatable :: xm(:), rn(:), mix(:), eps(:)
+      logical, allocatable :: keep(:), taken(:)
+      type(convtype), allocatable :: recs(:)
+
+      file = h5_open(path)
+      call h5_columns(file, '/', cells)
+      call h5_columns(file, 'models', models)
+      c = 0; m = 0
+      do k = 1, size(cells)
+         call assign_kipp_col(cells(k), k, c(1), c(2), c(3), c(4), c(5), c(6), c(7))
+      end do
+      do k = 1, size(models)
+         call assign_kipp_col(models(k), k, m(1), m(2), m(3), m(4), m(5), m(6), m(7))
+      end do
+      missing = ''
+      if (m(1) == 0) missing = missing//' models/model_number'
+      if (m(2) == 0) missing = missing//' models/star_age_yr'
+      if (h5_rows(file, 'models/first_row') < 0) missing = missing//' models/first_row'
+      if (h5_rows(file, 'models/n_cells') < 0) missing = missing//' models/n_cells'
+      if (c(4) == 0) missing = missing//' m_g'
+      if (c(5) == 0) missing = missing//' r_cm'
+      if (c(6) == 0) missing = missing//' mixing_type'
+      if (c(7) == 0) missing = missing//' eps_net_erg_g_s'
+      if (len(missing) > 0) &
+         error stop '[loadh5] '//trim(path)//' is not a kippy file, missing:'//missing
+
+      allocate (colunits(size(cells)))
+      do k = 1, size(cells)
+         colunits(k) = h5_text(file, cells(k), 'units')
+      end do
+      call register_kipp_fields(cells, colunits, int(size(cells), int32), fld_col, nf)
+      h5src%path = path
+      h5src%col = cells(fld_col)
+      if (allocated(h5src%scale)) deallocate (h5src%scale)
+      allocate (h5src%scale(nf))
+      do k = 1, nf
+         tok = h5_text(file, h5src%col(k), 'scale')
+         if (tok /= '' .and. tok /= 'log' .and. tok /= 'linear') &
+            error stop '[loadh5] column '//trim(h5src%col(k))//' has scale '//trim(tok)//'; use log or linear'
+         h5src%scale(k) = trim(tok)
+         field_log(k) = tok == 'log'
+         field_read(k) = .false.
+      end do
+
+      ! factors to s, g and cm; unstated units are those the names imply
+      call kipp_axis_unit(models(m(2)), h5_text(file, 'models/'//models(m(2)), 'units'), DIM_TIME, YR, &
+                          fage, kipp_axis_units(DIM_TIME))
+      fdt = 1.d0
+      if (m(3) > 0) call kipp_axis_unit(models(m(3)), h5_text(file, 'models/'//models(m(3)), 'units'), &
+                                        DIM_TIME, 1.d0, fdt, dtunit)
+      call kipp_axis_unit(cells(c(4)), colunits(c(4)), DIM_MASS, 1.d0, fmass, kipp_axis_units(DIM_MASS))
+      call kipp_axis_unit(cells(c(5)), colunits(c(5)), DIM_LENGTH, 1.d0, frad, kipp_axis_units(DIM_LENGTH))
+
+      ! a writer killed mid-flush can leave the model datasets uneven
+      nmodel = int(min(h5_rows(file, 'models/'//models(m(1))), h5_rows(file, 'models/'//models(m(2))), &
+                       h5_rows(file, 'models/first_row'), h5_rows(file, 'models/n_cells')), int32)
+      if (m(3) > 0) nmodel = min(nmodel, int(h5_rows(file, 'models/'//models(m(3))), int32))
+      allocate (number(nmodel), age(nmodel), dt(nmodel), first(nmodel), nz(nmodel))
+      call h5_read(file, 'models/'//models(m(1)), 0_int64, number)
+      call h5_read(file, 'models/'//models(m(2)), 0_int64, age)
+      dt = 0.d0
+      if (m(3) > 0) call h5_read(file, 'models/'//models(m(3)), 0_int64, dt)
+      call h5_read(file, 'models/first_row', 0_int64, first)
+      call h5_read(file, 'models/n_cells', 0_int64, nz)
+
+      model = nint(number)
+      keep = model >= ifirst .and. model <= ilast .and. nz > 0.d0
+      if (count(keep) < 2) error stop '[loadh5] need at least 2 models in range'
+      model = pack(model, keep)
+      age = pack(age, keep)*fage
+      dt = pack(dt, keep)*fdt
+      h5src%first = nint(pack(first, keep), int64)
+      h5src%nz = nint(pack(nz, keep), int64)
+
+      ncap = int(size(model), int32)
+      allocate (recs(ncap))
+      ndata = 0
+      i1 = 1
+      do while (i1 <= size(model))
+         call h5_block(i1, i2, row, n)
+         allocate (xm(n), rn(n), mix(n), eps(n))
+         call h5_read(file, cells(c(4)), row, xm)
+         call h5_read(file, cells(c(5)), row, rn)
+         call h5_read(file, cells(c(6)), row, mix)
+         call h5_read(file, cells(c(7)), row, eps)
+         xm = xm*fmass
+         rn = rn*frad
+         mt = nint(mix)
+         do i = i1, i2
+            associate (a => h5src%first(i) - row + 1, b => h5src%first(i) - row + h5src%nz(i))
+               call flush_kipp(recs, ndata, ncap, model(i), int(h5src%nz(i), int32), age(i), dt(i), &
+                               xm(a:b), rn(a:b), mt(a:b), eps(a:b), ifirst, ilast)
+            end associate
+         end do
+         deallocate (xm, rn, mix, eps)
+         i1 = i2 + 1
+      end do
+      call h5_close(file)
+
+      if (allocated(data)) deallocate (data)
+      call move_alloc(recs, data)
+      call sort_models()
+
+      ! sort_models kept the last copy of each model number
+      if (allocated(h5src%rec)) deallocate (h5src%rec)
+      allocate (h5src%rec(size(model)), taken(size(data)))
+      taken = .false.
+      do i = int(size(model), int32), 1, -1
+         k = record_of(model(i))
+         h5src%rec(i) = merge(0_int32, k, taken(k))
+         taken(k) = .true.
+      end do
+      do i = 1, int(size(data), int32)
+         data(i)%nfld = nf
+         allocate (data(i)%fld(2, nf))
+      end do
+      print *, '[loadh5] Loaded models', data(1)%ncyc, ' - ', &
+         data(size(data))%ncyc
+   end subroutine loadh5
+
+   subroutine h5_block(i1, i2, row, n)
+      !! Pick models of `h5src` to read in one go, from model `i1`.
+      !!
+      !! As many as follow in file and fit in 1048576 rows, 8 chunks of docs/kippfiles.md, w/ at
+      !! least one model.
+      ! Arguments
+      integer(int32), intent(in) :: i1
+         !! First model.
+      integer(int32), intent(out) :: i2
+         !! Last model.
+      integer(int64), intent(out) :: row
+         !! First row of block, from 0.
+      integer(int64), intent(out) :: n
+         !! Number of rows in block.
+      integer(int64), parameter :: MAXROWS = 1048576
+      associate (first => h5src%first, nz => h5src%nz)
+         row = first(i1)
+         i2 = i1
+         do while (i2 < size(nz))
+            if (first(i2 + 1) < first(i2) + nz(i2)) exit
+            if (first(i2 + 1) + nz(i2 + 1) - row > MAXROWS) exit
+            i2 = i2 + 1
+         end do
+         n = first(i2) + nz(i2) - row
+      end associate
+   end subroutine h5_block
+
+   pure integer(int32) function record_of(model) result(k)
+      !! Return index in sorted `data` of a model number it holds.
+      ! Arguments
+      integer(int32), intent(in) :: model
+         !! Model number.
+      integer(int32) :: hi, mid
+      k = 1
+      hi = int(size(data), int32)
+      do while (k < hi)
+         mid = (k + hi)/2
+         if (data(mid)%ncyc < model) then
+            k = mid + 1
+         else
+            hi = mid
+         end if
+      end do
+   end function record_of
+
+   logical function field_scale_known(f) result(known)
+      !! Test whether `field_log` holds default scale of colour field: field read, or scale in file.
+      ! Arguments
+      integer(int32), intent(in) :: f
+         !! Field index in registry.
+      known = field_read(f)
+      if (.not. known) known = h5src%scale(f) /= ''
+   end function field_scale_known
+
+   subroutine load_field(f)
+      !! Read and bin a colour field that `loadh5` left unread; does nothing for a field already read.
+      !!
+      !! First pass finds range, second bins every model, so a long column never fully resides in
+      !! memory. Default scale is the one file states, else from range as for other inputs.
+      ! Arguments
+      integer(int32), intent(in) :: f
+         !! Field index in registry.
+      integer(int64) :: file, row, n
+      integer(int32) :: i, i1, i2, j, pass, nz
+      real(real64), allocatable :: v(:), raw(:)
+
+      if (field_read(f)) return
+      file = h5_open(h5src%path)
+      do pass = 1, 2
+         i1 = 1
+         do while (i1 <= size(h5src%nz))
+            call h5_block(i1, i2, row, n)
+            allocate (v(n))
+            call h5_read(file, h5src%col(f), row, v)
+            do i = i1, i2
+               nz = int(h5src%nz(i), int32)
+               raw = v(h5src%first(i) - row + nz:h5src%first(i) - row + 1:-1)
+               if (pass == 1) then
+                  do j = 1, nz
+                     call update_field_range(f, raw(j))
+                  end do
+               else if (h5src%rec(i) > 0) then
+                  call build_field_layer(raw, nz, f, data(h5src%rec(i))%fld(:, f))
+               end if
+            end do
+            deallocate (v)
+            i1 = i2 + 1
+         end do
+         if (pass == 1) then
+            call finalize_field_log(f)
+            if (h5src%scale(f) /= '') field_log(f) = h5src%scale(f) == 'log'
+            if (field_log(f) .and. field_vpos(f) > field_vmax(f)) then
+               print *, 'no log scale for ', trim(field_names(f)), ': no positive values'
+               field_log(f) = .false.
+            end if
+         end if
+      end do
+      call h5_close(file)
+      field_read(f) = .true.
+   end subroutine load_field
 
    subroutine fill_kipp_fields(path, ncols, c_model, fld_col, nf, &
                                recs, ndata, ifirst, ilast)

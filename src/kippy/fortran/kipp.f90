@@ -26,8 +26,8 @@ module kipp
 
    use typedef, only: int32, real64
    use convdata, only: data, nfields, field_names, &
-                       field_vmin, field_vmax, field_vpos, field_log
-   use mesaload, only: load_convection, kipp_axis_units
+                       field_vmin, field_vmax, field_vpos, field_log, field_read
+   use mesaload, only: load_convection, load_field, field_scale_known, kipp_axis_units
    use units, only: unit_id, UNAME, UDIM, DIM_TIME, DIM_MASS, DIM_LENGTH
    use cmaps, only: CMAP_NAMES, NCMAPS
    use kipp_state, only: kstate_t, st, nmodels
@@ -54,7 +54,7 @@ contains
       !! those of `st`; view fitted by `kipp_autoscale`. Fewer than 2 models stops program w/ error.
       ! Arguments
       character(len=*), intent(in) :: filename
-         !! Path of `.cnv`, `.kipp` or seq file, or MESA profiles dir.
+         !! Path of `.cnv`, `.h5`, `.kipp` or seq file, or MESA profiles dir.
       call load_convection(filename, 1_int32, huge(1_int32))
       nmodels = int(size(data), int32)
       if (nmodels < 2) error stop '[kipp] need at least 2 models'
@@ -180,7 +180,8 @@ contains
       !! Print numbered colour selectors of `color <name|number>`.
       !!
       !! 1 to 3 are fixed `convtype`, `epsnuc`, `neu`; loaded input's column fields follow, each w/
-      !! scale and value range over run.
+      !! scale and value range over run. Range is blank for a column not read yet; one w/ no stated
+      !! scale is read here to find it.
       integer(int32) :: k
       character(len=8) :: scale
       print '(a)', 'color selectors (color <name|number>):'
@@ -193,9 +194,14 @@ contains
       end if
       print '(a)', '  column fields (min .. max across the run, color -<number> for the other scale):'
       do k = 1, nfields
+         if (.not. field_scale_known(k)) call load_field(k)
          scale = merge('log ', 'lin ', field_log(k))
-         print '(i4,2x,a16,a,a,es11.3,a,es11.3)', k + 3, field_names(k), &
-            '  ', trim(scale), field_vmin(k), ' .. ', field_vmax(k)
+         if (field_read(k)) then
+            print '(i4,2x,a16,a,a,es11.3,a,es11.3)', k + 3, field_names(k), &
+               '  ', trim(scale), field_vmin(k), ' .. ', field_vmax(k)
+         else
+            print '(i4,2x,a16,a,a)', k + 3, field_names(k), '  ', trim(scale)
+         end if
       end do
    end subroutine kipp_list_fields
 
@@ -228,6 +234,7 @@ contains
             print *, 'no lin/log switch for the fixed selectors 1-3'
             return
          end if
+         call load_field(k - 3)
          if (.not. field_log(k - 3) .and. field_vpos(k - 3) > field_vmax(k - 3)) then
             print *, 'no log scale for ', trim(field_names(k - 3)), ': no positive values'
             return

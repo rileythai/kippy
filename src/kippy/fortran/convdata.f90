@@ -253,6 +253,10 @@ module convdata
      !! Smallest positive value of each field, its log-scale floor.
   logical, dimension(:), allocatable :: field_log
      !! Default binning of each field, log when true.
+  logical, dimension(:), allocatable :: field_read
+     !! Whether range and layers of each field are filled.
+     !!
+     !! Only `.h5` reader leaves a field unread, until `load_field` (mesaload.f90).
 
   ! TODO - allow multiple convection files?
 

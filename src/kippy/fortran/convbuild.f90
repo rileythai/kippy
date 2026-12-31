@@ -30,7 +30,7 @@ module convbuild
       convtype, fieldlayer, &
       nuc_kind, idx_kind, &
       FIELD_NBINS, nfields, field_names, field_units, field_vmin, field_vmax, field_vpos, &
-      field_log
+      field_log, field_read
    use units, only: SOLMASS, SOLRAD, YR
 
    implicit none (type, external)
@@ -165,10 +165,11 @@ contains
       if (allocated(field_vmax)) deallocate (field_vmax)
       if (allocated(field_vpos)) deallocate (field_vpos)
       if (allocated(field_log)) deallocate (field_log)
+      if (allocated(field_read)) deallocate (field_read)
       if (allocated(field_units)) deallocate (field_units)
       nfields = nf
       allocate (field_names(nf), field_vmin(nf), field_vmax(nf), field_vpos(nf), &
-                field_log(nf))
+                field_log(nf), field_read(nf))
       allocate (field_units(nf))
       if (nf > 0) then
          field_names = ''
@@ -177,6 +178,7 @@ contains
          field_vmax = -huge(1.d0)
          field_vpos = huge(1.d0)
          field_log = .false.
+         field_read = .true.
       end if
    end subroutine reset_field_registry
 

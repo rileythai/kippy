@@ -62,12 +62,18 @@ fflags = ['-ffree-line-length-none', '-I' + meson.current_build_dir()]
 # openmp
 omp = dependency('openmp', language: 'fortran')
 
-# --- input readers (.cnv, MESA, .kipp, seq) ---
+# debian names the plain build hdf5-serial, and its hdf5.pc can be the mpi one
+hdf5 = dependency('hdf5-serial', required: false)
+if not hdf5.found()
+  hdf5 = dependency('hdf5', language: 'c')
+endif
+
+# --- input readers (.cnv, MESA, .kipp, .h5, seq) ---
 reader_lib = static_library(
   'kipp_reader',
-  files('fortran/typedef.f90', 'fortran/units.f90', 'fortran/convdata.f90', 'fortran/convload.f90', 'fortran/convbuild.f90', 'fortran/mesaload.f90', 'fortran/monload.f90'),
+  files('fortran/typedef.f90', 'fortran/units.f90', 'fortran/convdata.f90', 'fortran/convload.f90', 'fortran/convbuild.f90', 'fortran/h5file.c', 'fortran/h5file.f90', 'fortran/mesaload.f90', 'fortran/monload.f90'),
   fortran_args: fflags,
-  dependencies: omp,
+  dependencies: [omp, hdf5],
   install: false,
 )
 

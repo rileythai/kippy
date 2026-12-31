@@ -27,6 +27,8 @@ each input (plus a synthetic .kipp from smoke_test.py) is driven through one
 fixed REPL script in its own convview process. compared per input: every png,
 every pdf rasterised by pdftoppm (cairo's font subset tags differ between runs,
 so the pdf bytes do not repeat), and the stdout transcript with paths replaced.
+check also renders every .kipp input rewritten as float64 .h5, which must match
+the references of the .kipp itself.
 cursor-mode keys run headless through the `key` command under KIPP_SCRIPT.
 """
 
@@ -37,8 +39,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-import kippy
+import h5py
+import numpy as np
 from smoke_test import write_fixture
+
+import kippy
 
 # selectors that do not exist for an input print an error and render the
 # previous view, which is still deterministic
@@ -65,6 +70,31 @@ SCRIPT = [
     "yaxis radius", "yscale log", "color 4", "save field4radius.png",
     "quit",
 ]
+
+
+def write_h5(kipp, out, nmodels=None):
+    """write the first nmodels models of a .kipp to the .h5 layout, all float64"""
+    header = [line.split() for line in Path(f"{kipp}.hdr").read_text().splitlines()]
+    cols = [words for words in header if words and words[0].isdigit()]
+    cells = np.fromfile(kipp, "<f8")
+    cells = cells[:cells.size // len(cols) * len(cols)].reshape(-1, len(cols))
+    model = cells[:, [words[1] for words in cols].index("model_number")]
+    first = np.r_[0, np.flatnonzero(np.diff(model)) + 1]
+    count = np.diff(np.r_[first, len(cells)])[:nmodels]
+    first = first[:nmodels]
+    with h5py.File(out, "w", track_order=True) as h5:
+        models = h5.create_group("models", track_order=True)
+        models["first_row"] = first
+        models["n_cells"] = count
+        for k, name, *unit in cols:
+            data = cells[:count.sum(), int(k) - 1]
+            if name in ("model_number", "star_age_yr", "dt_s"):
+                ds = models.create_dataset(name, data=data[first])
+            else:
+                ds = h5.create_dataset(name, data=data, chunks=(min(131072, len(data)),),
+                                       shuffle=True, compression="gzip", compression_opts=1)
+            if unit:
+                ds.attrs["units"] = unit[0]
 
 
 def render(src, out):
@@ -121,12 +151,20 @@ def main():
         for src in inputs:
             render(src, tmp / "out" / src.name)
         bad = compare(args.refdir, tmp / "out")
+        streams = [p for p in inputs if p.suffix == ".kipp"]
+        for src in streams:
+            h5 = tmp / "in" / f"{src.stem}.h5"
+            write_h5(src, h5)
+            render(h5, tmp / "out" / h5.name)
+            log = tmp / "out" / h5.name / "transcript.txt"
+            log.write_text(log.read_text().replace("[loadh5]", "[loadkipp]"))
+            bad += [f"{h5.name}: {b}" for b in compare(args.refdir / src.name, tmp / "out" / h5.name)]
         if bad:
             keep = Path(tempfile.mkdtemp(prefix="golden-"))
             shutil.copytree(tmp / "out", keep, dirs_exist_ok=True)
             print("\n".join(bad))
             sys.exit(f"golden check failed: {len(bad)} files; renders kept in {keep}")
-        print(f"golden check ok: {len(inputs)} inputs identical")
+        print(f"golden check ok: {len(inputs)} inputs and {len(streams)} .h5 copies identical")
 
 
 if __name__ == "__main__":
