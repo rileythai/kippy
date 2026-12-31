@@ -27,3 +27,6 @@
 - [0025](0025-cnv-10600-unvalidated.md) finding, agent: The 10600 .cnv layout is documented from the reader only
 - [0026](0026-wheels-cp-tagged.md) finding, agent: Wheels are cp-tagged because meson-python counts platlib files as extensions
 - [0027](0027-docs-demo-media.md) finding, agent: The docs demo media come from named blueloops runs
+- [0028](0028-kipp-container-sizes.md) finding, agent: Mixed-precision HDF5 stores a real .kipp in 1/7.7 of its size and survives a killed writer; Parquet does not
+- [0029](0029-memory-per-model.md) finding, agent: A loaded model costs 59-89 kB, so 400k models do not fit in 30 GB from any format
+- [0030](0030-hdf5-kipp-from-mesa.md) decision, Riley: MESA writes the .kipp data product as HDF5, with precision set per column

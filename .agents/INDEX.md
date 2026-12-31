@@ -4,6 +4,7 @@ Loads every session. Links where this project's agent context lives. Open a file
 
 ## Efforts
 
+- [kipp-hdf5](maps/kipp-hdf5.md): MESA writes .kipp as compressed HDF5 with per-column precision, and kippy browses runs of more than 400k models from it
 - [fortran-refactor](maps/fortran-refactor.md): kipp.f90 and mesaload.f90 split into documented modules, golden output unchanged, with Fortran unit tests
 - [maintenance](maps/maintenance.md): the bugs, perf items, platform checks and docs fixes carried over from v2 fixed, checked or ruled out
 - [kippy-mpl](maps/kippy-mpl.md): a spec for the kippy[mpl] extra that embeds kippy renders in matplotlib figures
